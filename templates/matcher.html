@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emergency Blood Matcher & Command Center</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f1f5f9; margin: 0; padding: 18px; color: #1e293b; }
+    .container { max-width: 1240px; margin: 0 auto; }
+    nav { display: flex; justify-content: space-between; align-items: center; background: #dc2626; color: white; padding: 14px 22px; border-radius: 10px; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+    nav a { color: white; text-decoration: none; font-weight: 600; margin-left: 16px; font-size: 0.9rem; }
+    .sos-banner { background: #fef2f2; border: 1.5px solid #f87171; padding: 14px 18px; border-radius: 10px; margin-bottom: 18px; }
+    .sos-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .sos-item { background: white; border-left: 4px solid #dc2626; padding: 10px 14px; border-radius: 6px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.9rem; }
+    .card { background: white; padding: 18px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 18px; }
+    .filters { display: grid; grid-template-columns: 150px 170px 1fr auto auto; gap: 10px; margin-bottom: 16px; }
+    @media (max-width: 900px) { .filters { grid-template-columns: 1fr; } }
+    select, input { padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    .btn { padding: 9px 15px; background: #dc2626; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
+    .btn-blue { background: #0284c7; }
+    .btn-dark { background: #334155; }
+    .btn-green { background: #16a34a; }
+    .layout { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    #map { height: 460px; border-radius: 8px; border: 1px solid #cbd5e1; }
+    .donor-list { max-height: 460px; overflow-y: auto; padding-right: 4px; }
+    .donor-card { border: 1px solid #e2e8f0; border-left: 5px solid #dc2626; padding: 12px; border-radius: 8px; margin-bottom: 10px; cursor: pointer; }
+    .donor-card:hover { background: #fef2f2; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { background: #fee2e2; color: #b91c1c; font-weight: 700; padding: 2px 8px; border-radius: 20px; font-size: 0.8rem; }
+    .dist-badge { background: #e0f2fe; color: #0369a1; font-weight: 700; padding: 2px 8px; border-radius: 20px; font-size: 0.78rem; }
+    .verified-badge { background: #dcfce7; color: #15803d; font-weight: 700; padding: 2px 8px; border-radius: 20px; font-size: 0.75rem; }
+    .compat-badge { background: #fef3c7; color: #b45309; font-size: 0.74rem; padding: 2px 7px; border-radius: 12px; }
+    .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .mini-btn { padding: 5px 10px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; text-decoration: none; border: none; cursor: pointer; color: white; }
+    .blood-pin { background: #dc2626; color: white; font-weight: 700; font-size: 11px; border: 2px solid white; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+    .bank-pin { background: #0284c7; color: white; font-weight: 700; font-size: 11px; border: 2px solid white; border-radius: 6px; padding: 2px 5px; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #334155; }
+    .stock-input { width: 52px; padding: 4px; text-align: center; }
+    #routeBanner { background: #eff6ff; border: 1px solid #93c5fd; color: #1e40af; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <div>
+        <strong>Emergency Blood Matcher & Command Center</strong>
+        <span style="font-size:0.82rem; opacity:0.9; margin-left:10px;">({{ user.role }}: {{ user.name }})</span>
+      </div>
+      <div>
+        <a href="/register">+ Register Donor</a>
+        <a href="/login">Switch Role</a>
+      </div>
+    </nav>
+
+    <!-- Escalating Wave SOS Broadcast Section -->
+    <div class="sos-banner">
+      <div class="sos-header">
+        <div>
+          <strong style="color:#b91c1c;">Escalating Wave SOS Broadcast</strong>
+          <span style="font-size:0.83rem; color:#475569; display:block;">Notifies Top 3 nearest donors in Wave 1 first to avoid alert fatigue; escalate only if needed.</span>
+        </div>
+        <button class="btn" onclick="toggleSosForm()">+ Trigger Urgent SOS</button>
+      </div>
+
+      <div id="sosFormBox" style="display:none; margin-top:12px; background:white; padding:12px; border-radius:8px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+          <input type="text" id="sosPatient" placeholder="Patient / Case ID" required>
+          <select id="sosGroup">
+            <option value="O-">O-</option><option value="O+">O+</option>
+            <option value="A+">A+</option><option value="A-">A-</option>
+            <option value="B+">B+</option><option value="B-">B-</option>
+            <option value="AB+">AB+</option><option value="AB-">AB-</option>
+          </select>
+          <select id="sosComponent">
+            <option value="Whole Blood">Whole Blood</option>
+            <option value="Platelets">Platelets (SDP)</option>
+            <option value="Plasma">Plasma</option>
+          </select>
+          <input type="text" id="sosHospital" placeholder="Hospital Name" value="{{ user.name if user.role == 'Hospital' else 'Ruby Hall Clinic' }}">
+          <input type="number" id="sosUnits" value="2" min="1" max="10">
+          <button class="btn" onclick="submitSOS()">Dispatch Wave 1</button>
+        </div>
+      </div>
+
+      <div id="sosList"></div>
+    </div>
+
+    <!-- Main Donor Matcher & Map -->
+    <div class="card">
+      <div class="filters">
+        <select id="bloodGroup" onchange="loadMatches()">
+          <option value="">All Blood Groups</option>
+          <option value="A+">A+</option><option value="A-">A-</option>
+          <option value="B+">B+</option><option value="B-">B-</option>
+          <option value="O+">O+</option><option value="O-">O-</option>
+          <option value="AB+">AB+</option><option value="AB-">AB-</option>
+        </select>
+
+        <select id="componentType" onchange="loadMatches()">
+          <option value="Whole Blood">Whole Blood</option>
+          <option value="RBC">Red Blood Cells (RBC)</option>
+          <option value="Platelets">Platelets (SDP)</option>
+          <option value="Plasma">Plasma (Reverse Matrix)</option>
+        </select>
+
+        <input type="text" id="areaInput" placeholder="Filter by area (e.g., Chikhali, Kothrud, Pimpri)...">
+        <button class="btn" onclick="loadMatches()">Find Matches</button>
+        <button class="btn btn-blue" onclick="useMyGPS()">Use My GPS</button>
+      </div>
+
+      <div id="routeBanner"></div>
+
+      <div class="layout">
+        <div class="donor-list" id="donorList">Loading nearest compatible donors...</div>
+        <div id="map"></div>
+      </div>
+    </div>
+
+    <!-- Live Blood Bank Unit Inventory -->
+    <div class="card">
+      <h3 style="margin-top:0;">Live Pune Hospital & Blood Bank Inventory</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Blood Bank / Hospital</th>
+              <th>Area</th>
+              <th>O-</th>
+              <th>O+</th>
+              <th>A+</th>
+              <th>B+</th>
+              <th>AB+</th>
+              <th>Platelets</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="bankTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const USER_ROLE = "{{ user.role }}";
+    let refLat = 18.5204;
+    let refLng = 73.8567;
+
+    const map = L.map("map").setView([refLat, refLng], 11);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+
+    let markersLayer = L.layerGroup().addTo(map);
+    let bankLayer = L.layerGroup().addTo(map);
+    let routeLine = null;
+    let markerRefs = {};
+    let refMarker = L.marker([refLat, refLng]).addTo(map).bindPopup("Hospital / Search Reference Point");
+
+    function toggleSosForm() {
+      const box = document.getElementById("sosFormBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    function useMyGPS() {
+      if (!navigator.geolocation) return alert("Geolocation unavailable.");
+      navigator.geolocation.getCurrentPosition((pos) => {
+        refLat = pos.coords.latitude;
+        refLng = pos.coords.longitude;
+        refMarker.setLatLng([refLat, refLng]).setPopupContent("Your Live GPS Location").openPopup();
+        loadMatches();
+      }, () => alert("GPS access denied; using Pune Center."));
+    }
+
+    function createBloodIcon(group) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="blood-pin">${group}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+    }
+
+    // Draw real driving route and ETA using OSRM API
+    async function drawDrivingRoute(donorName, dLat, dLng) {
+      const url = `https://router.project-osrm.org/route/v1/driving/${dLng},${dLat};${refLng},${refLat}?overview=full&geometries=geojson`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes && data.routes.length > 0) {
+          const route = data.routes[0];
+          const km = (route.distance / 1000).toFixed(2);
+          const mins = Math.ceil(route.duration / 60);
+
+          if (routeLine) map.removeLayer(routeLine);
+          routeLine = L.geoJSON(route.geometry, {
+            style: { color: "#0284c7", weight: 5, opacity: 0.85 }
+          }).addTo(map);
+
+          map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+          const banner = document.getElementById("routeBanner");
+          banner.style.display = "block";
+          banner.innerHTML = `<strong>Live Road Route (${donorName} &rarr; Hospital):</strong> ${km} km driving distance &bull; Estimated arrival in <strong>${mins} mins</strong>`;
+        }
+      } catch (e) {
+        alert("Unable to fetch road route right now.");
+      }
+    }
+
+    async function verifyDonation(donorId) {
+      if (!confirm("Confirm this donor completed their donation? They will earn a Verified badge and enter a 90-day cooldown.")) return;
+      const res = await fetch(`/api/donors/${donorId}/verify_donation`, { method: "POST" });
+      const data = await res.json();
+      alert(data.message);
+      loadMatches();
+    }
+
+    async function loadMatches() {
+      const blood = document.getElementById("bloodGroup").value;
+      const component = document.getElementById("componentType").value;
+      const area = document.getElementById("areaInput").value;
+      const params = new URLSearchParams({
+        blood_group: blood,
+        component: component,
+        area: area,
+        lat: refLat,
+        lng: refLng
+      });
+
+      const res = await fetch(`/api/donors?${params}`);
+      const donors = await res.json();
+
+      markersLayer.clearLayers();
+      markerRefs = {};
+      const list = document.getElementById("donorList");
+
+      if (donors.length === 0) {
+        list.innerHTML = "<p>No eligible donors match these filters right now.</p>";
+        return;
+      }
+
+      const bounds = [[refLat, refLng]];
+
+      list.innerHTML = donors.map((d, idx) => {
+        const marker = L.marker([d.lat, d.lng], { icon: createBloodIcon(d.blood_group) })
+          .bindPopup(`<strong>#${idx + 1} ${d.name}</strong> (${d.blood_group})<br>${d.area} &bull; ${d.distance_km} km`)
+          .addTo(markersLayer);
+
+        markerRefs[d.id] = marker;
+        bounds.push([d.lat, d.lng]);
+
+        const verifyBtn = (USER_ROLE === "Hospital" || USER_ROLE === "Blood Bank")
+          ? `<button class="mini-btn btn-dark" onclick="event.stopPropagation(); verifyDonation(${d.id})">Confirm Donation</button>`
+          : "";
+
+        return `
+          <div class="donor-card" onclick="map.setView([${d.lat}, ${d.lng}], 15); markerRefs[${d.id}].openPopup();">
+            <div class="card-top">
+              <div>
+                <strong>#${idx + 1} ${d.name}</strong>
+                <span class="badge">${d.blood_group}</span>
+                <span class="dist-badge">${d.distance_km} km</span>
+                ${d.verified_count > 0 ? `<span class="verified-badge">&#10003; ${d.verified_count}x Verified</span>` : ""}
+                ${!d.is_exact_match ? `<span class="compat-badge">Compatible (${component})</span>` : ""}
+              </div>
+            </div>
+            <div style="font-size:0.83rem; color:#475569; margin-top:4px;">
+              Area: ${d.area} &bull; Phone: ${d.phone}
+            </div>
+            <div class="actions">
+              <a href="tel:${d.phone}" class="mini-btn btn-green" onclick="event.stopPropagation()">Call Now</a>
+              <button class="mini-btn btn-blue" onclick="event.stopPropagation(); drawDrivingRoute('${d.name}', ${d.lat}, ${d.lng})">Route & ETA</button>
+              ${verifyBtn}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+    }
+
+    async function loadSOS() {
+      const res = await fetch("/api/sos");
+      const alerts = await res.json();
+      const box = document.getElementById("sosList");
+      if (alerts.length === 0) {
+        box.innerHTML = `<div style="font-size:0.84rem; color:#64748b; margin-top:8px;">No active SOS emergencies right now.</div>`;
+        return;
+      }
+      box.innerHTML = alerts.map(a => `
+        <div class="sos-item">
+          <div>
+            <strong>URGENT (${a.blood_group} ${a.component} - ${a.units_needed} Units)</strong> at ${a.hospital_name}
+            <span style="color:#64748b; font-size:0.8rem;"> &bull; Posted ${a.created_at} &bull; <strong>Wave ${a.wave} Active</strong> (Top ${a.wave * 3} nearest donors alerted)</span>
+          </div>
+          <button class="mini-btn btn-dark" onclick="escalateSOS(${a.id})">Escalate to Wave ${a.wave + 1}</button>
+        </div>
+      `).join("");
+    }
+
+    async function submitSOS() {
+      await fetch("/api/sos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: document.getElementById("sosPatient").value || "Emergency Case",
+          blood_group: document.getElementById("sosGroup").value,
+          component: document.getElementById("sosComponent").value,
+          hospital_name: document.getElementById("sosHospital").value,
+          units_needed: document.getElementById("sosUnits").value
+        })
+      });
+      document.getElementById("sosFormBox").style.display = "none";
+      loadSOS();
+    }
+
+    async function escalateSOS(id) {
+      await fetch(`/api/sos/${id}/escalate`, { method: "PATCH" });
+      loadSOS();
+    }
+
+    async function loadBloodBanks() {
+      const res = await fetch("/api/bloodbanks");
+      const banks = await res.json();
+      bankLayer.clearLayers();
+      const tbody = document.getElementById("bankTableBody");
+      const canEdit = (USER_ROLE === "Blood Bank" || USER_ROLE === "Hospital");
+
+      tbody.innerHTML = banks.map(b => {
+        L.marker([b.lat, b.lng], {
+          icon: L.divIcon({ className: "", html: `<div class="bank-pin">BANK</div>` })
+        }).bindPopup(`<strong>${b.name}</strong><br>O-: ${b.o_neg} | O+: ${b.o_pos} | Platelets: ${b.platelets}`).addTo(bankLayer);
+
+        if (canEdit) {
+          return `
+            <tr>
+              <td><strong>${b.name}</strong><br><small>${b.phone}</small></td>
+              <td>${b.area}</td>
+              <td><input class="stock-input" id="oneg_${b.id}" type="number" value="${b.o_neg}"></td>
+              <td><input class="stock-input" id="opos_${b.id}" type="number" value="${b.o_pos}"></td>
+              <td><input class="stock-input" id="apos_${b.id}" type="number" value="${b.a_pos}"></td>
+              <td><input class="stock-input" id="bpos_${b.id}" type="number" value="${b.b_pos}"></td>
+              <td><input class="stock-input" id="abpos_${b.id}" type="number" value="${b.ab_pos}"></td>
+              <td><input class="stock-input" id="plat_${b.id}" type="number" value="${b.platelets}"></td>
+              <td><button class="mini-btn btn-blue" onclick="saveBankStock(${b.id})">Save</button></td>
+            </tr>
+          `;
+        }
+        return `
+          <tr>
+            <td><strong>${b.name}</strong><br><small>${b.phone}</small></td>
+            <td>${b.area}</td>
+            <td><strong>${b.o_neg}</strong></td>
+            <td>${b.o_pos}</td>
+            <td>${b.a_pos}</td>
+            <td>${b.b_pos}</td>
+            <td>${b.ab_pos}</td>
+            <td>${b.platelets}</td>
+            <td><a href="tel:${b.phone}" class="mini-btn btn-green">Call</a></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function saveBankStock(id) {
+      await fetch(`/api/bloodbanks/${id}/update`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          o_neg: document.getElementById(`oneg_${id}`).value,
+          o_pos: document.getElementById(`opos_${id}`).value,
+          a_pos: document.getElementById(`apos_${id}`).value,
+          b_pos: document.getElementById(`bpos_${id}`).value,
+          ab_pos: document.getElementById(`abpos_${id}`).value,
+          platelets: document.getElementById(`plat_${id}`).value
+        })
+      });
+      alert("Blood bank inventory updated!");
+      loadBloodBanks();
+    }
+
+    loadMatches();
+    loadSOS();
+    loadBloodBanks();
+  </script>
+</body>
+</html>
